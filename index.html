@@ -1,0 +1,916 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>St. Louis VC Network</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: one-screen tool. Header strip, left rail (filters + details), force graph fills the rest. Stacks on phones. */
+:root {
+  --bg: #f3f5f8;
+  --panel: #ffffff;
+  --fg: #1a1f29;
+  --muted: #5b6474;
+  --line: #dde1e8;
+  --edge: #b3bac7;
+  --accent: #4338ca;
+  --accent-soft: #e8e7fb;
+
+  --t-company: #c2410c;
+  --t-person: #2563eb;
+  --t-partner: #0e7490;
+  --t-fund: #15803d;
+  --t-family_office: #4d7c0f;
+  --t-private_credit: #0f766e;
+  --t-angel_network: #a16207;
+  --t-hub: #9333ea;
+  --t-event: #db2777;
+  --t-law_firm: #78716c;
+  --t-bank: #b91c1c;
+  --t-executive: #475569;
+  --warn: #b45309;
+  --warn-soft: #fdf3e2;
+
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1117; --panel: #161a22; --fg: #e5e8ee; --muted: #97a0b0; --line: #283040; --edge: #3d4555;
+    --accent: #a5b4fc; --accent-soft: #252a45;
+    --t-company: #fb923c; --t-person: #60a5fa; --t-partner: #22d3ee; --t-fund: #4ade80; --t-family_office: #a3e635;
+    --t-private_credit: #2dd4bf; --t-angel_network: #facc15; --t-hub: #c084fc; --t-event: #f472b6; --t-law_firm: #c4bdb7; --t-bank: #f87171;
+    --t-executive: #a3b3c9; --warn: #fbbf24; --warn-soft: #3a2e14;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1117; --panel: #161a22; --fg: #e5e8ee; --muted: #97a0b0; --line: #283040; --edge: #3d4555;
+  --accent: #a5b4fc; --accent-soft: #252a45;
+  --t-company: #fb923c; --t-person: #60a5fa; --t-partner: #22d3ee; --t-fund: #4ade80; --t-family_office: #a3e635;
+  --t-private_credit: #2dd4bf; --t-angel_network: #facc15; --t-hub: #c084fc; --t-event: #f472b6; --t-law_firm: #c4bdb7; --t-bank: #f87171;
+  --t-executive: #a3b3c9; --warn: #fbbf24; --warn-soft: #3a2e14;
+  color-scheme: dark;
+}
+
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  box-sizing: border-box;
+}
+*, *::before, *::after { box-sizing: inherit; }
+
+.app {
+  display: grid; grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 14px 16px; height: 100%; padding-block: 16px;
+}
+aside { grid-column: 1; grid-row: 2 / span 2; }
+.stage { grid-column: 2; grid-row: 2; }
+.tl { grid-column: 2; grid-row: 3; }
+
+/* timeline */
+.tl { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 6px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.tl-head h2 { font-family: var(--font-display); font-weight: 600; font-size: 15px; margin: 0; }
+.tl-count { font: 12px var(--font-mono); color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip-btn { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--font-body); color: var(--fg); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; cursor: pointer; }
+.chip-btn:hover { border-color: var(--accent); }
+.chip-btn .sw { width: 9px; height: 9px; }
+.chip-btn[aria-pressed="false"] { color: var(--muted); }
+.chip-btn[aria-pressed="false"] .sw { background: transparent; box-shadow: inset 0 0 0 1.5px var(--edge); }
+#tl-readout { font-size: 12.5px; color: var(--muted); margin: 0; min-height: 1.45em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tl-readout b { color: var(--fg); font-weight: 600; }
+.tl-scroll { overflow-x: auto; overflow-y: hidden; }
+#tl-svg { display: block; }
+.tl-axis, .tl-tick { stroke: var(--edge); }
+.tl-grid { stroke: var(--line); stroke-dasharray: 2 3; }
+.tl-year { font: 11px var(--font-mono); fill: var(--muted); }
+.tl-ev { cursor: pointer; }
+.tl-ev circle { fill: var(--c); stroke: var(--panel); stroke-width: 1.5; }
+.tl-ev.verify circle { stroke: var(--warn); stroke-dasharray: 2 1.5; }
+.tl-ev:hover circle { stroke: var(--fg); stroke-dasharray: none; }
+.tl-ev.sel circle { stroke: var(--fg); stroke-width: 2.5; stroke-dasharray: none; }
+.tl-ev.dim { opacity: 0.16; }
+.tl-ev:focus { outline: none; }
+.tl-ev:focus-visible circle { stroke: var(--accent); stroke-width: 3; }
+.c-funding { --c: var(--t-company); } .c-fund { --c: var(--t-fund); } .c-leadership { --c: var(--t-executive); }
+.c-launch { --c: var(--t-hub); } .c-deal { --c: var(--t-bank); }
+.ev-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ev-list button { width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 6px; cursor: pointer; color: var(--fg); display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 2px 8px; align-items: center; font: 13px var(--font-body); }
+.ev-list button:hover { background: var(--accent-soft); }
+.ev-list .sw { width: 9px; height: 9px; }
+.ev-list .when { grid-column: 2; font: 11px var(--font-mono); color: var(--muted); }
+.summary { font-size: 13px; line-height: 1.5; margin: 0 0 12px; }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+h1 { font-family: var(--font-display); font-weight: 600; font-size: 22px; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.sub { color: var(--muted); margin: 2px 0 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; }
+input[type="search"] {
+  font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 7px 10px; width: 220px; max-width: 100%;
+}
+input[type="search"]:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn {
+  font: 500 13px var(--font-body); color: var(--fg); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; padding: 7px 12px; cursor: pointer;
+}
+.btn:hover { border-color: var(--accent); }
+
+aside { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: auto; }
+.section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.eyebrow { font: 600 11px var(--font-body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+.eyebrow button { font: 500 11px var(--font-body); letter-spacing: 0; text-transform: none; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
+
+.legend { display: grid; grid-template-columns: 1fr; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.legend button {
+  width: 100%; display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 10px;
+  font: 13px var(--font-body); color: var(--fg); background: none; border: 0; border-radius: 6px; padding: 5px 6px; cursor: pointer; text-align: left;
+}
+.legend button:hover { background: var(--accent-soft); }
+.legend button[aria-pressed="false"] { color: var(--muted); }
+.legend button[aria-pressed="false"] .sw { background: transparent !important; box-shadow: inset 0 0 0 1.5px var(--edge); }
+.sw { width: 12px; height: 12px; border-radius: 50%; }
+.count { font: 12px var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+#detail h2 { font-family: var(--font-display); font-size: 18px; font-weight: 600; margin: 6px 0 2px; text-wrap: balance; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font: 500 11px var(--font-body); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.meta { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+.rels { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rels button {
+  width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 6px; cursor: pointer; color: var(--fg);
+  display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 2px 8px; align-items: center; font: 13px var(--font-body);
+}
+.rels button:hover { background: var(--accent-soft); }
+.rels .sw { width: 9px; height: 9px; }
+.rels .rel { grid-column: 2; font: 11px var(--font-mono); color: var(--muted); }
+.rels .deg { font: 11px var(--font-mono); color: var(--muted); }
+.subhead { font: 600 12px var(--font-body); color: var(--muted); margin: 4px 0 4px; }
+
+.stage { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-height: 0; overflow: hidden; }
+#graph { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+#graph:active { cursor: grabbing; }
+.hint { position: absolute; left: 12px; bottom: 10px; font: 11px var(--font-body); color: var(--muted); pointer-events: none; background: var(--panel); padding: 2px 6px; border-radius: 4px; opacity: 0.9; }
+
+.link { stroke: var(--edge); stroke-width: 1.2; fill: none; }
+.link.hi { stroke: var(--accent); stroke-width: 2; }
+.link.dim { opacity: 0.12; }
+.arrowhead { fill: var(--edge); }
+.arrowhead-hi { fill: var(--accent); }
+.link-label { font: 10px var(--font-mono); fill: var(--muted); text-anchor: middle; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; display: none; pointer-events: none; }
+.link-label.show { display: inline; }
+.node { cursor: pointer; }
+.node circle { stroke: var(--panel); stroke-width: 1.5; }
+.node .label { font: 500 11px var(--font-body); fill: var(--fg); paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.node.big .label { font-weight: 600; font-size: 12.5px; }
+.node.focus circle { stroke: var(--fg); stroke-width: 2.5; }
+.node.match circle { stroke: var(--accent); stroke-width: 3; }
+.node.dim { opacity: 0.16; }
+.node:focus { outline: none; }
+.node:focus-visible circle { stroke: var(--accent); stroke-width: 3; }
+.hidden { display: none; }
+
+.t-company { --c: var(--t-company); } .t-person { --c: var(--t-person); } .t-partner { --c: var(--t-partner); }
+.t-fund { --c: var(--t-fund); } .t-family_office { --c: var(--t-family_office); } .t-private_credit { --c: var(--t-private_credit); }
+.t-angel_network { --c: var(--t-angel_network); } .t-hub { --c: var(--t-hub); } .t-event { --c: var(--t-event); }
+.t-law_firm { --c: var(--t-law_firm); } .t-bank { --c: var(--t-bank); } .t-executive { --c: var(--t-executive); }
+.node circle { fill: var(--c); }
+.t-portfolio { --c: color-mix(in srgb, var(--t-company) 70%, var(--panel)); }
+.node.st-acquired circle, .node.st-rebranded circle { fill: var(--panel); stroke: var(--c); stroke-width: 2.2; }
+.node.st-closed circle { fill: var(--edge); stroke: var(--panel); }
+.node.st-unclear circle { stroke: var(--warn); stroke-dasharray: 2.5 2; stroke-width: 1.6; }
+.c-closure { --c: var(--muted); }
+.st-sw { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--t-company); flex: none; }
+.st-sw.st-acquired, .st-sw.st-rebranded { background: transparent; box-shadow: inset 0 0 0 2px var(--t-company); }
+.st-sw.st-closed { background: var(--edge); }
+.st-sw.st-unclear { background: transparent; box-shadow: none; border: 1.6px dashed var(--warn); }
+.status-box { font-size: 12.5px; line-height: 1.5; background: var(--accent-soft); border-radius: 6px; padding: 8px 10px; margin: 0 0 12px; }
+.status-box b { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 2px; }
+.status-box a { color: var(--accent); overflow-wrap: anywhere; }
+.status-box .how { color: var(--muted); display: block; margin-top: 4px; }
+.kpis { display: flex; flex-wrap: wrap; gap: 8px; }
+.kpi { display: grid; gap: 1px; text-align: left; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 6px 14px 7px; cursor: pointer; min-width: 120px; }
+.kpi:hover { border-color: var(--accent); }
+.kpi[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.kpi:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kpi .lbl { font: 600 10.5px var(--font-body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.kpi .num { font: 600 22px var(--font-display); font-variant-numeric: tabular-nums; line-height: 1.15; }
+.kpi .cap { font-size: 11.5px; color: var(--muted); }
+.adv-list { list-style: none; margin: 4px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.adv-list li { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
+.adv-list .adv-v { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pf-summary { font-size: 12.5px; color: var(--muted); margin: 0 0 10px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.node.leaf .label { display: none; }
+#graph.zoomed .node.leaf .label, .node.leaf.nb .label, .node.leaf.focus .label, .node.leaf.match .label { display: inline; }
+.node.verify circle { stroke: var(--warn); stroke-dasharray: 2.5 2; stroke-width: 1.6; }
+.node.former circle { fill-opacity: 0.45; }
+.badge { display: block; font-size: 12px; line-height: 1.45; color: var(--fg); background: var(--warn-soft); border-left: 3px solid var(--warn); padding: 6px 8px; border-radius: 4px; margin: 0 0 12px; }
+.src { font-size: 12px; color: var(--muted); margin: -6px 0 12px; overflow-wrap: anywhere; }
+.src a { color: var(--accent); }
+.toggle-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }
+.legend-note { font-size: 12px; color: var(--muted); margin: 8px 0 0; line-height: 1.45; }
+.legend-note .ring { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.6px dashed var(--warn); vertical-align: -1px; margin-right: 4px; }
+.sw { background: var(--c); }
+
+@media (max-width: 760px) {
+  html, body { height: auto; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; height: auto; }
+  .stage, .tl, aside { grid-column: 1; grid-row: auto; }
+  .stage { order: 2; height: 66vh; min-height: 420px; }
+  .tl { order: 3; }
+  aside { order: 4; overflow: visible; }
+  input[type="search"] { width: 100%; }
+  .controls { width: 100%; }
+  .controls input { flex: 1; }
+}
+</style>
+
+<div class="app">
+  <header>
+    <div>
+      <h1>St. Louis VC Network</h1>
+      <p class="sub" id="sub"></p>
+    </div>
+    <div class="kpis" id="kpis" aria-label="St. Louis-area fund portfolio totals"></div>
+    <div class="controls">
+      <input type="search" id="q" placeholder="Find a person, fund, firm…" aria-label="Search nodes">
+      <button class="btn" id="fit" type="button">Fit view</button>
+    </div>
+  </header>
+
+  <aside>
+    <section class="section" id="detail" aria-live="polite"></section>
+    <section class="section">
+      <p class="eyebrow">Entity types <button type="button" id="showall">Show all</button></p>
+      <ul class="legend" id="legend"></ul>
+      <div class="toggle-row">
+        <span>Researched leaders</span>
+        <button class="btn" type="button" id="research" aria-pressed="true">Shown</button>
+      </div>
+      <p class="legend-note"><span class="ring"></span>A dashed ring means the title is dated or sources disagree. Check it before you rely on it. Faded circles are former roles.</p>
+      <div class="toggle-row" style="flex-direction: column; align-items: stretch;">
+        <span>Portfolio company status</span>
+        <div class="chips" id="status-chips"></div>
+      </div>
+    </section>
+  </aside>
+
+  <div class="stage" id="stage">
+    <svg id="graph" role="img" aria-label="Force-directed graph of the St. Louis venture capital network"></svg>
+    <div class="hint">Drag nodes · scroll or pinch to zoom · click for details</div>
+  </div>
+
+  <section class="tl" aria-label="Timeline of events">
+    <div class="tl-head">
+      <h2>Timeline</h2>
+      <span class="tl-count" id="tl-count"></span>
+      <div class="chips" id="tl-chips"></div>
+    </div>
+    <p id="tl-readout"></p>
+    <div class="tl-scroll" id="tl-scroll"><svg id="tl-svg" role="img" aria-label="Events plotted by date"></svg></div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="data.js"></script>
+<script>
+const KEY = "stl-vc-network-not-a-secret";
+const { DATA, EXTRA_ORGS, EXTRA_EDGES, RESEARCH, EVENTS, PORTFOLIO, ADV, FORMD, LINKEDIN } = (() => {
+  const raw = Uint8Array.from(atob(window.STL_ENC), c => c.charCodeAt(0));
+  const k = new TextEncoder().encode(KEY);
+  for (let i = 0; i < raw.length; i++) raw[i] ^= k[i % k.length];
+  return JSON.parse(new TextDecoder().decode(raw));
+})();
+EXTRA_ORGS.forEach(o => DATA.nodes.push({ ...o, added: true }));
+EXTRA_EDGES.forEach(([s, t, rel, src]) => DATA.edges.push({ source: s, target: t, rel, src }));
+RESEARCH.forEach(([id, label, type, ties, src, flag, note]) => {
+  DATA.nodes.push({ id, label, type, src, flag, note, added: true });
+  ties.forEach(([org, rel]) => DATA.edges.push({ source: id, target: org, rel }));
+});
+const STATUS = { operating: "Operating", acquired: "Acquired", rebranded: "Renamed", closed: "Closed / defunct", unclear: "Unverified" };
+PORTFOLIO.forEach(p => {
+  const existing = DATA.nodes.find(n => n.id === p.id);
+  const node = existing || { id: p.id, label: p.label, type: "portfolio", portfolio: true };
+  Object.assign(node, { status: p.status, statusEv: p.ev, statusUrl: p.url, statusOther: p.other, statusMethod: p.method, website: p.website });
+  if (!existing) DATA.nodes.push(node);
+  p.funds.forEach(([f, label, src]) => {
+    if (!DATA.edges.some(e => e.source === f && e.target === p.id))
+      DATA.edges.push({ source: f, target: p.id, rel: label ? `portfolio · ${label}` : "portfolio company", src, portfolio: true });
+  });
+});
+
+const TYPES = {
+  company: "Company", portfolio: "Portfolio company", fund: "Venture fund", partner: "Fund partner", person: "Founder / angel / principal",
+  executive: "Executive / director", family_office: "Family office", private_credit: "Private credit",
+  angel_network: "Angel network", hub: "Hub / program", event: "Event", law_firm: "Law firm", bank: "Bank"
+};
+
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const dur = reduceMotion ? 0 : 500;
+
+function humanRel(rel) {
+  let s = rel.replace(/_/g, " ")
+    .replace(/\bseries a b\b/g, "Series A & B")
+    .replace(/\bseries a\b/g, "Series A")
+    .replace(/\bseries b\b/g, "Series B")
+    .replace(/\bseed series\b/g, "seed, Series")
+    .replace(/\bseed lead Series\b/g, "seed lead, Series")
+    .replace(/\bgp\b/g, "GP")
+    .replace(/\bfinserve\b/g, "FinServe");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// ---- data prep
+const nodes = DATA.nodes.map(d => ({ ...d, out: [], in: [] }));
+const byId = new Map(nodes.map(n => [n.id, n]));
+const links = DATA.edges.map(e => ({ ...e }));
+const adj = new Map(nodes.map(n => [n.id, new Set()]));
+links.forEach(l => {
+  byId.get(l.source).out.push(l); byId.get(l.target).in.push(l);
+  adj.get(l.source).add(l.target); adj.get(l.target).add(l.source);
+});
+nodes.forEach(n => {
+  n.deg = n.out.length + n.in.length;
+  n.leaf = (!!n.added || !!n.portfolio) && n.deg === 1;
+  n.r = n.leaf ? 5 : 5 + Math.sqrt(n.deg) * 3.2;
+});
+
+const nResearched = nodes.filter(n => n.added && n.src).length;
+const nPortfolio = nodes.filter(n => n.portfolio).length;
+document.getElementById("sub").textContent =
+  `${nodes.length} people and organizations · ${links.length} relationships · ${nResearched} leaders and ${nPortfolio} portfolio companies added from research, Nov 2026`;
+
+// ---- layout (settled before first paint)
+const sim = d3.forceSimulation(nodes)
+  .force("link", d3.forceLink(links).id(d => d.id)
+    .distance(l => (l.source.leaf || l.target.leaf ? 14 : 34) + l.source.r + l.target.r)
+    .strength(l => (l.source.leaf || l.target.leaf ? 0.9 : 0.55)))
+  .force("charge", d3.forceManyBody().strength(d => (d.leaf ? -90 : -330)))
+  .force("collide", d3.forceCollide(d => d.r + (d.leaf ? 3 : 7)))
+  .force("x", d3.forceX(0).strength(0.055))
+  .force("y", d3.forceY(0).strength(0.075))
+  .stop();
+for (let i = 0; i < 600; i++) sim.tick();
+
+// ---- render
+const svg = d3.select("#graph");
+const defs = svg.append("defs");
+[["arrow", "arrowhead"], ["arrow-hi", "arrowhead-hi"]].forEach(([id, cls]) => {
+  defs.append("marker").attr("id", id).attr("viewBox", "0 -4 8 8").attr("refX", 8).attr("refY", 0)
+    .attr("markerWidth", 7).attr("markerHeight", 7).attr("orient", "auto").attr("markerUnits", "userSpaceOnUse")
+    .append("path").attr("d", "M0,-4L8,0L0,4Z").attr("class", cls);
+});
+const g = svg.append("g");
+const linkSel = g.append("g").selectAll("line").data(links).join("line").attr("class", "link").attr("marker-end", "url(#arrow)");
+const linkLabel = g.append("g").selectAll("text").data(links).join("text").attr("class", "link-label").text(l => humanRel(l.rel));
+const nodeSel = g.append("g").selectAll("g").data(nodes).join("g")
+  .attr("class", d => `node t-${d.type}${d.deg >= 6 ? " big" : ""}${d.leaf ? " leaf" : ""}${d.flag ? " " + d.flag : ""}${d.status ? " st-" + d.status : ""}`)
+  .attr("tabindex", 0).attr("role", "button")
+  .attr("aria-label", d => `${d.label}, ${TYPES[d.type]}, ${d.deg} connections`);
+nodeSel.append("circle").attr("r", d => d.r);
+nodeSel.append("text").attr("class", "label").attr("x", d => d.r + 4).attr("dy", "0.35em").text(d => d.label);
+
+function render() {
+  linkSel.each(function (l) {
+    const dx = l.target.x - l.source.x, dy = l.target.y - l.source.y;
+    const dist = Math.hypot(dx, dy) || 1, ux = dx / dist, uy = dy / dist;
+    this.setAttribute("x1", l.source.x + ux * l.source.r);
+    this.setAttribute("y1", l.source.y + uy * l.source.r);
+    this.setAttribute("x2", l.target.x - ux * (l.target.r + 1.5));
+    this.setAttribute("y2", l.target.y - uy * (l.target.r + 1.5));
+  });
+  linkLabel.attr("x", l => (l.source.x + l.target.x) / 2).attr("y", l => (l.source.y + l.target.y) / 2 - 3);
+  nodeSel.attr("transform", d => `translate(${d.x},${d.y})`);
+}
+sim.on("tick", render);
+render();
+
+// ---- zoom & fit
+const zoom = d3.zoom().scaleExtent([0.15, 5]).on("zoom", e => {
+  g.attr("transform", e.transform);
+  svg.classed("zoomed", e.transform.k >= 1.3);
+});
+svg.call(zoom).on("dblclick.zoom", null);
+
+function fit(animate, subset) {
+  const box = svg.node().getBoundingClientRect();
+  if (!box.width || !box.height) return;
+  const vis = (subset || nodes).filter(n => !isHidden(n));
+  if (!vis.length) return;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  vis.forEach(n => {
+    x0 = Math.min(x0, n.x - n.r); x1 = Math.max(x1, n.x + n.r + 6 + (n.leaf ? 0 : n.label.length * 6.3));
+    y0 = Math.min(y0, n.y - n.r); y1 = Math.max(y1, n.y + n.r);
+  });
+  const pad = 28;
+  const k = Math.min((box.width - pad * 2) / (x1 - x0), (box.height - pad * 2) / (y1 - y0), 1.8);
+  const t = d3.zoomIdentity.translate(box.width / 2, box.height / 2).scale(k).translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
+  (animate && dur ? svg.transition().duration(dur) : svg).call(zoom.transform, t);
+}
+
+// ---- interaction state
+const hiddenTypes = new Set();
+let selected = null, hovered = null, query = "", hideResearch = false, selectedEvent = null;
+
+const hiddenStatus = new Set();
+function isHidden(d) { return hiddenTypes.has(d.type) || (hideResearch && d.added) || (d.portfolio && hiddenStatus.has(d.status)); }
+function isMatch(d) { return query && d.label.toLowerCase().includes(query); }
+
+function applyState() {
+  const focus = hovered || selected;
+  const ev = !focus ? selectedEvent : null;
+  let inSet = null, touches = () => false;
+  if (focus) {
+    const nb = adj.get(focus.id);
+    inSet = d => d === focus || nb.has(d.id);
+    touches = l => l.source === focus || l.target === focus;
+  } else if (ev) {
+    const s = new Set(ev.nodes);
+    inSet = d => s.has(d.id);
+    touches = l => s.has(l.source.id) && s.has(l.target.id);
+  }
+  const linkHidden = l => isHidden(l.source) || isHidden(l.target);
+  nodeSel
+    .classed("hidden", isHidden)
+    .classed("focus", d => d === focus || !!(ev && inSet(d)))
+    .classed("nb", d => !!(inSet && inSet(d)))
+    .classed("match", d => !!isMatch(d))
+    .classed("dim", d => inSet ? !inSet(d) : (query ? !isMatch(d) : false));
+  linkSel
+    .classed("hidden", linkHidden)
+    .classed("hi", touches)
+    .classed("dim", l => inSet ? !touches(l) : !!query)
+    .attr("marker-end", l => touches(l) ? "url(#arrow-hi)" : "url(#arrow)");
+  linkLabel.classed("show", l => !!focus && touches(l) && !linkHidden(l));
+  if (inSet) { linkSel.filter(touches).raise(); }
+  updateTimeline();
+}
+
+function swatch(type) {
+  const s = document.createElement("span");
+  s.className = `sw t-${type}`;
+  return s;
+}
+
+function relButton(other, relText) {
+  const li = document.createElement("li");
+  const b = document.createElement("button");
+  b.type = "button";
+  b.appendChild(swatch(other.type));
+  const name = document.createElement("span");
+  name.textContent = other.label;
+  b.appendChild(name);
+  const r = document.createElement("span");
+  r.className = "rel";
+  r.textContent = relText;
+  b.appendChild(r);
+  b.addEventListener("click", () => select(other, true));
+  li.appendChild(b);
+  return li;
+}
+
+function showDetail(d) {
+  const el = document.getElementById("detail");
+  el.replaceChildren();
+  if (!d) {
+    const pf = nodes.filter(n => n.status);
+    const cnt = s => pf.filter(n => n.status === s).length;
+    const ps = document.createElement("p"); ps.className = "pf-summary";
+    ps.textContent = `Portfolio check (${pf.length} companies of the St. Louis-area funds): ${cnt("operating")} operating, ${cnt("acquired")} acquired, ${cnt("rebranded")} renamed, ${cnt("closed")} closed or defunct, ${cnt("unclear")} unverified.`;
+    el.appendChild(ps);
+    const eb = document.createElement("p"); eb.className = "eyebrow"; eb.textContent = "Most connected";
+    el.appendChild(eb);
+    const ul = document.createElement("ul"); ul.className = "rels";
+    [...nodes].sort((a, b) => b.deg - a.deg).slice(0, 8).forEach(n => ul.appendChild(relButton(n, `${n.deg} connections · ${TYPES[n.type]}`)));
+    el.appendChild(ul);
+    const p = document.createElement("p"); p.className = "meta"; p.style.margin = "0";
+    p.textContent = "Click any node to see who it's tied to and how.";
+    el.appendChild(p);
+    return;
+  }
+  const eb = document.createElement("p"); eb.className = "eyebrow";
+  const chip = document.createElement("span"); chip.className = "chip";
+  chip.appendChild(swatch(d.type)); chip.append(TYPES[d.type]);
+  eb.appendChild(chip);
+  const clr = document.createElement("button"); clr.type = "button"; clr.textContent = "Clear";
+  clr.addEventListener("click", () => select(null));
+  eb.appendChild(clr);
+  el.appendChild(eb);
+  const h = document.createElement("h2"); h.textContent = d.label; el.appendChild(h);
+  const m = document.createElement("p"); m.className = "meta";
+  m.textContent = `${d.deg} connection${d.deg === 1 ? "" : "s"}${d.added && d.src ? " · added from research" : ""}`; el.appendChild(m);
+  if (d.status) {
+    const box = document.createElement("p"); box.className = "status-box";
+    const b = document.createElement("b");
+    const sw = document.createElement("span"); sw.className = `st-sw st-${d.status}`; b.appendChild(sw);
+    b.append(STATUS[d.status] + (d.statusOther ? ` · ${d.statusOther}` : ""));
+    box.appendChild(b);
+    box.append(d.statusEv);
+    const how = document.createElement("span"); how.className = "how";
+    how.append(d.statusMethod === "news" ? "From news, checked Nov 30, 2026: " : "Website checked Nov 30, 2026: ");
+    if (d.statusUrl) {
+      const a = document.createElement("a"); a.href = d.statusUrl; a.target = "_blank"; a.rel = "noopener";
+      try { a.textContent = new URL(d.statusUrl).hostname.replace(/^www\./i, ""); } catch (e) { a.textContent = d.statusUrl; }
+      how.appendChild(a);
+    }
+    box.appendChild(how);
+    el.appendChild(box);
+  }
+  if (d.src) {
+    const s = document.createElement("p"); s.className = "src";
+    s.append("Source: ");
+    const a = document.createElement("a");
+    a.href = d.src; a.target = "_blank"; a.rel = "noopener";
+    try { a.textContent = new URL(d.src).hostname.replace(/^www\./i, ""); } catch (e) { a.textContent = d.src; }
+    s.appendChild(a);
+    el.appendChild(s);
+  }
+  const adv = ADV[d.id];
+  if (adv) {
+    const money = v => v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v / 1e3)}K`;
+    const box = document.createElement("div"); box.className = "status-box";
+    const b = document.createElement("b"); b.textContent = `SEC Form ADV · ${money(adv.total)} across ${adv.funds.length} fund${adv.funds.length === 1 ? "" : "s"}`;
+    box.appendChild(b);
+    const ul = document.createElement("ul"); ul.className = "adv-list";
+    adv.funds.slice().sort((x, y) => y.gav - x.gav).forEach(f => {
+      const li = document.createElement("li");
+      const n = document.createElement("span"); n.textContent = f.name;
+      const v = document.createElement("span"); v.className = "adv-v"; v.textContent = `${money(f.gav)} · ${f.owners} investors`;
+      li.append(n, v); ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    const how = document.createElement("span"); how.className = "how";
+    how.append(`Current gross asset value per fund, from ${adv.adviser}'s filing of ${adv.filed}. This is what the fund holds now, not what it raised or returned. `);
+    const a = document.createElement("a"); a.href = adv.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = `CRD ${adv.crd}`;
+    how.appendChild(a);
+    box.appendChild(how);
+    el.appendChild(box);
+  }
+  const li = LINKEDIN[d.id];
+  if (li) {
+    const s = document.createElement("p"); s.className = "src";
+    s.append("LinkedIn: ");
+    const a = document.createElement("a"); a.href = `https://www.linkedin.com/in/${li[0]}/`; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = `/in/${li[0]}`;
+    s.appendChild(a);
+    if (li[1] === "likely") s.append(" · likely match");
+    if (li[2]) { s.append(` · ${li[2]}`); }
+    el.appendChild(s);
+  }
+  const fd = FORMD[d.id];
+  if (fd) {
+    const money = v => v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v / 1e3)}K`;
+    const box = document.createElement("div"); box.className = "status-box";
+    const b = document.createElement("b"); b.textContent = `SEC Form D · amounts raised at filing`;
+    box.appendChild(b);
+    const ul = document.createElement("ul"); ul.className = "adv-list";
+    fd.forEach(f => {
+      const li = document.createElement("li"); li.style.flexDirection = "column"; li.style.gap = "1px";
+      const top = document.createElement("span");
+      const a = document.createElement("a"); a.href = f.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = f.fund;
+      top.appendChild(a);
+      const v = document.createElement("span"); v.className = "adv-v"; v.style.whiteSpace = "normal";
+      v.textContent = `${money(f.sold)} sold of ${money(f.offering)} offered · ${f.investors} investors · filed ${f.filed}`;
+      li.append(top, v);
+      if (f.note) { const n = document.createElement("span"); n.className = "how"; n.style.marginTop = "0"; n.textContent = f.note; li.appendChild(n); }
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    const how = document.createElement("span"); how.className = "how";
+    how.textContent = "\"Sold\" is the amount raised when that filing was made, not the final fund size.";
+    box.appendChild(how);
+    el.appendChild(box);
+  }
+  const notes = [];
+  if (d.flag === "verify") notes.push("This title is dated or sources disagree. Check it before you rely on it.");
+  if (d.flag === "former") notes.push("Former or emeritus role.");
+  if (d.note) notes.push(d.note);
+  if (notes.length) {
+    const b = document.createElement("p"); b.className = "badge"; b.textContent = notes.join(" ");
+    el.appendChild(b);
+  }
+
+  const groups = [
+    ["Outgoing →", d.out.map(l => [l.target, humanRel(l.rel)])],
+    ["← Incoming", d.in.map(l => [l.source, humanRel(l.rel)])]
+  ];
+  groups.forEach(([title, items]) => {
+    if (!items.length) return;
+    const sh = document.createElement("p"); sh.className = "subhead"; sh.textContent = `${title} (${items.length})`;
+    el.appendChild(sh);
+    const ul = document.createElement("ul"); ul.className = "rels";
+    items.sort((a, b) => a[0].label.localeCompare(b[0].label)).forEach(([o, r]) => ul.appendChild(relButton(o, r)));
+    el.appendChild(ul);
+  });
+
+  const evs = eventsByNode.get(d.id) || [];
+  if (evs.length) {
+    const sh = document.createElement("p"); sh.className = "subhead"; sh.textContent = `Timeline (${evs.length})`;
+    el.appendChild(sh);
+    const ul = document.createElement("ul"); ul.className = "ev-list";
+    evs.forEach(e => ul.appendChild(eventButton(e)));
+    el.appendChild(ul);
+  }
+}
+
+function eventButton(e) {
+  const li = document.createElement("li");
+  const b = document.createElement("button"); b.type = "button";
+  const sw = document.createElement("span"); sw.className = `sw c-${e.cat}`; b.appendChild(sw);
+  const t = document.createElement("span"); t.textContent = e.title; b.appendChild(t);
+  const w = document.createElement("span"); w.className = "when"; w.textContent = `${fmtDate(e)} · ${CATS[e.cat]}`; b.appendChild(w);
+  b.addEventListener("click", () => selectEvent(e, true));
+  li.appendChild(b);
+  return li;
+}
+
+function showEventDetail(e) {
+  const el = document.getElementById("detail");
+  el.replaceChildren();
+  const eb = document.createElement("p"); eb.className = "eyebrow";
+  const chip = document.createElement("span"); chip.className = "chip";
+  const sw = document.createElement("span"); sw.className = `sw c-${e.cat}`; chip.appendChild(sw);
+  chip.append(`${CATS[e.cat]} · ${fmtDate(e)}`);
+  eb.appendChild(chip);
+  const clr = document.createElement("button"); clr.type = "button"; clr.textContent = "Clear";
+  clr.addEventListener("click", () => select(null));
+  eb.appendChild(clr);
+  el.appendChild(eb);
+  const h = document.createElement("h2"); h.textContent = e.title; el.appendChild(h);
+  if (e.summary) { const p = document.createElement("p"); p.className = "summary"; p.textContent = e.summary; el.appendChild(p); }
+  const s = document.createElement("p"); s.className = "src"; s.style.marginTop = "0";
+  s.append("Source: ");
+  const a = document.createElement("a"); a.href = e.src; a.target = "_blank"; a.rel = "noopener";
+  try { a.textContent = new URL(e.src).hostname.replace(/^www\./i, ""); } catch (err) { a.textContent = e.src; }
+  s.appendChild(a); el.appendChild(s);
+  if (e.flag === "verify") {
+    const b = document.createElement("p"); b.className = "badge";
+    b.textContent = "The exact date or a detail of this event isn't confirmed. Check the source before you rely on it.";
+    el.appendChild(b);
+  }
+  const sh = document.createElement("p"); sh.className = "subhead"; sh.textContent = `Involved (${e.nodes.length})`;
+  el.appendChild(sh);
+  const ul = document.createElement("ul"); ul.className = "rels";
+  e.nodes.map(id => byId.get(id)).filter(Boolean).forEach(n => ul.appendChild(relButton(n, TYPES[n.type])));
+  el.appendChild(ul);
+}
+
+function select(d, pan) {
+  selected = d;
+  selectedEvent = null;
+  if (d && hiddenTypes.has(d.type)) { hiddenTypes.delete(d.type); buildLegend(); }
+  if (d && d.added && hideResearch) setResearch(false);
+  showDetail(d);
+  applyState();
+  if (d && pan) (dur ? svg.transition().duration(dur) : svg).call(zoom.translateTo, d.x, d.y);
+}
+
+// ---- node events
+nodeSel
+  .on("mouseenter", (e, d) => { hovered = d; applyState(); })
+  .on("mouseleave", () => { hovered = null; applyState(); })
+  .on("focus", (e, d) => { hovered = d; applyState(); })
+  .on("blur", () => { hovered = null; applyState(); })
+  .on("click", (e, d) => { e.stopPropagation(); select(selected === d ? null : d); })
+  .on("keydown", (e, d) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(d); } })
+  .call(d3.drag()
+    .on("start", (e, d) => { if (!e.active) sim.alphaTarget(0.15).restart(); d.fx = d.x; d.fy = d.y; })
+    .on("drag", (e, d) => { d.fx = e.x; d.fy = e.y; })
+    .on("end", (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+svg.on("click", () => { if (selected || selectedEvent) select(null); });
+
+// ---- legend
+function buildLegend() {
+  const ul = document.getElementById("legend");
+  ul.replaceChildren();
+  const counts = d3.rollup(nodes, v => v.length, d => d.type);
+  Object.keys(TYPES).forEach(t => {
+    if (!counts.get(t)) return;
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(!hiddenTypes.has(t)));
+    b.appendChild(swatch(t));
+    const n = document.createElement("span"); n.textContent = TYPES[t]; b.appendChild(n);
+    const c = document.createElement("span"); c.className = "count"; c.textContent = counts.get(t); b.appendChild(c);
+    b.addEventListener("click", () => {
+      hiddenTypes.has(t) ? hiddenTypes.delete(t) : hiddenTypes.add(t);
+      if (selected && isHidden(selected)) { selected = null; showDetail(null); }
+      buildLegend(); applyState();
+    });
+    li.appendChild(b); ul.appendChild(li);
+  });
+}
+const researchBtn = document.getElementById("research");
+function setResearch(hide) {
+  hideResearch = hide;
+  researchBtn.setAttribute("aria-pressed", String(!hide));
+  researchBtn.textContent = hide ? "Hidden" : "Shown";
+  if (hide && selected && isHidden(selected)) { selected = null; showDetail(null); }
+}
+researchBtn.addEventListener("click", () => { setResearch(!hideResearch); applyState(); fit(true); });
+document.getElementById("showall").addEventListener("click", () => { hiddenTypes.clear(); hiddenStatus.clear(); setResearch(false); buildLegend(); buildStatusChips(); applyState(); fit(true); });
+
+// ---- search
+const q = document.getElementById("q");
+q.addEventListener("input", () => { query = q.value.trim().toLowerCase(); applyState(); });
+q.addEventListener("keydown", e => {
+  if (e.key === "Enter") {
+    const hit = nodes.find(n => isMatch(n) && !isHidden(n));
+    if (hit) select(hit, true);
+  }
+  if (e.key === "Escape") { q.value = ""; query = ""; applyState(); }
+});
+document.getElementById("fit").addEventListener("click", () => fit(true));
+
+// ---- timeline
+const CATS = { funding: "Funding round", fund: "Fund close / launch", leadership: "Leadership", launch: "Launch / milestone", deal: "IPO / M&A", closure: "Shutdown / bankruptcy" };
+
+function buildStatusChips() {
+  const box = document.getElementById("status-chips");
+  box.replaceChildren();
+  Object.keys(STATUS).forEach(s => {
+    const n = nodes.filter(d => d.portfolio && d.status === s).length;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip-btn";
+    b.setAttribute("aria-pressed", String(!hiddenStatus.has(s)));
+    const sw = document.createElement("span"); sw.className = `st-sw st-${s}`; b.appendChild(sw);
+    b.append(`${STATUS[s]} ${n}`);
+    b.addEventListener("click", () => {
+      hiddenStatus.has(s) ? hiddenStatus.delete(s) : hiddenStatus.add(s);
+      if (selected && isHidden(selected)) select(null);
+      buildStatusChips(); applyState();
+    });
+    box.appendChild(b);
+  });
+  if (document.getElementById("kpis")) buildKpis();
+}
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+EVENTS.forEach(e => {
+  const [y, m, d] = e.date.split("-").map(Number);
+  e.y = y; e.m = m; e.d = d;
+  e.t = y + ((m || 7) - 1) / 12 + ((d || 15) - 1) / 365;
+});
+EVENTS.sort((a, b) => a.t - b.t);
+function fmtDate(e) {
+  if (e.d) return `${MON[e.m - 1]} ${e.d}, ${e.y}`;
+  if (e.m) return `${MON[e.m - 1]} ${e.y}`;
+  return `${e.y}`;
+}
+const eventsByNode = new Map();
+EVENTS.forEach(e => e.nodes.forEach(id => {
+  if (!eventsByNode.has(id)) eventsByNode.set(id, []);
+  eventsByNode.get(id).push(e);
+}));
+eventsByNode.forEach(list => list.reverse()); // newest first in the side panel
+
+const hiddenCats = new Set();
+const tlSvg = d3.select("#tl-svg");
+const readoutEl = document.getElementById("tl-readout");
+let markerSel = null;
+
+function readout(e) {
+  const show = e || selectedEvent;
+  readoutEl.replaceChildren();
+  if (!show) { readoutEl.textContent = "Hover a marker to preview an event. Click it to see who was involved."; return; }
+  readoutEl.append(`${fmtDate(show)} · `);
+  const b = document.createElement("b"); b.textContent = show.title; readoutEl.appendChild(b);
+}
+
+function buildChips() {
+  const box = document.getElementById("tl-chips");
+  box.replaceChildren();
+  Object.keys(CATS).forEach(c => {
+    const n = EVENTS.filter(e => e.cat === c).length;
+    if (!n) return;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip-btn";
+    b.setAttribute("aria-pressed", String(!hiddenCats.has(c)));
+    const sw = document.createElement("span"); sw.className = `sw c-${c}`; b.appendChild(sw);
+    b.append(`${CATS[c]} ${n}`);
+    b.addEventListener("click", () => {
+      hiddenCats.has(c) ? hiddenCats.delete(c) : hiddenCats.add(c);
+      if (selectedEvent && hiddenCats.has(selectedEvent.cat)) select(null);
+      buildChips(); drawTimeline();
+    });
+    box.appendChild(b);
+  });
+}
+
+function drawTimeline() {
+  const wrap = document.getElementById("tl-scroll");
+  const vis = EVENTS.filter(e => !hiddenCats.has(e.cat));
+  document.getElementById("tl-count").textContent = `${vis.length} events`;
+  const y0 = 2015, y1 = 2027;
+  const W = Math.max(wrap.clientWidth, (y1 - y0) * 74);
+  const x = d3.scaleLinear().domain([y0, y1]).range([10, W - 10]);
+  const lanesEnd = [], gap = 15;
+  vis.forEach(e => {
+    const px = x(e.t);
+    let lane = lanesEnd.findIndex(end => px - end >= gap);
+    if (lane < 0) { lane = lanesEnd.length; lanesEnd.push(px); } else lanesEnd[lane] = px;
+    e.px = px; e.lane = lane;
+  });
+  const laneH = 16, axisH = 22;
+  const H = Math.max(lanesEnd.length, 1) * laneH + axisH + 8;
+  tlSvg.attr("width", W).attr("height", H).selectAll("*").remove();
+  const years = d3.range(y0, y1);
+  tlSvg.append("g").selectAll("line").data(years).join("line").attr("class", "tl-grid")
+    .attr("x1", d => x(d)).attr("x2", d => x(d)).attr("y1", 4).attr("y2", H - axisH);
+  const ax = tlSvg.append("g").attr("transform", `translate(0,${H - axisH})`);
+  ax.append("line").attr("class", "tl-axis").attr("x1", x(y0)).attr("x2", x(y1));
+  const yr = ax.selectAll("g").data(years).join("g").attr("transform", d => `translate(${x(d)},0)`);
+  yr.append("line").attr("class", "tl-tick").attr("y1", 0).attr("y2", 5);
+  yr.append("text").attr("class", "tl-year").attr("x", 4).attr("y", 16).text(d => d);
+  markerSel = tlSvg.append("g").selectAll("g").data(vis).join("g")
+    .attr("class", e => `tl-ev c-${e.cat}${e.flag ? " verify" : ""}`)
+    .attr("transform", e => `translate(${e.px},${H - axisH - 10 - e.lane * laneH})`)
+    .attr("tabindex", 0).attr("role", "button")
+    .attr("aria-label", e => `${fmtDate(e)}: ${e.title}`);
+  markerSel.append("circle").attr("r", 6);
+  markerSel
+    .on("mouseenter", (ev, e) => readout(e)).on("mouseleave", () => readout(null))
+    .on("focus", (ev, e) => readout(e)).on("blur", () => readout(null))
+    .on("click", (ev, e) => { ev.stopPropagation(); selectedEvent === e ? select(null) : selectEvent(e); })
+    .on("keydown", (ev, e) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); selectEvent(e); } });
+  updateTimeline();
+}
+
+function updateTimeline() {
+  if (!markerSel) return;
+  const focus = hovered || selected;
+  markerSel
+    .classed("sel", e => e === selectedEvent)
+    .classed("dim", e => (focus ? !e.nodes.includes(focus.id) : (selectedEvent ? e !== selectedEvent : false)));
+  readout(null);
+}
+
+function selectEvent(e, scrollIntoTimeline) {
+  if (!e) { select(null); return; }
+  selected = null;
+  selectedEvent = e;
+  if (hiddenCats.has(e.cat)) { hiddenCats.delete(e.cat); buildChips(); drawTimeline(); }
+  e.nodes.forEach(id => { const n = byId.get(id); if (n && hiddenTypes.has(n.type)) hiddenTypes.delete(n.type); });
+  if (hideResearch && e.nodes.some(id => byId.get(id)?.added)) setResearch(false);
+  buildLegend();
+  showEventDetail(e);
+  applyState();
+  fit(true, e.nodes.map(id => byId.get(id)).filter(Boolean));
+  if (scrollIntoTimeline) {
+    const wrap = document.getElementById("tl-scroll");
+    wrap.scrollTo({ left: Math.max(0, e.px - wrap.clientWidth / 2), behavior: reduceMotion ? "auto" : "smooth" });
+  }
+}
+
+// ---- headline numbers: portfolio companies of the St. Louis-area funds
+const KPIS = [
+  { key: "in", label: "Funds in", statuses: ["operating", "rebranded", "acquired", "closed", "unclear"], cap: n => `companies backed` },
+  { key: "out", label: "Funds out", statuses: ["acquired", "closed"], cap: () => `acquired or closed` },
+  { key: "flight", label: "Funds in flight", statuses: ["operating", "rebranded"], cap: () => `still operating` }
+];
+function buildKpis() {
+  const box = document.getElementById("kpis");
+  box.replaceChildren();
+  const pf = nodes.filter(n => n.status);
+  const unclear = pf.filter(n => n.status === "unclear").length;
+  KPIS.forEach(k => {
+    const n = pf.filter(d => k.statuses.includes(d.status)).length;
+    const active = Object.keys(STATUS).every(s => hiddenStatus.has(s) !== k.statuses.includes(s)) && k.key !== "in";
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "kpi";
+    b.setAttribute("aria-pressed", String(active));
+    b.title = k.key === "in" ? "Show all portfolio companies" : `Show only companies that are ${k.cap().toLowerCase()}`;
+    const l = document.createElement("span"); l.className = "lbl"; l.textContent = k.label;
+    const v = document.createElement("span"); v.className = "num"; v.textContent = n;
+    const c = document.createElement("span"); c.className = "cap";
+    c.textContent = k.key === "in" ? `${k.cap(n)} · ${unclear} unverified` : k.cap(n);
+    b.append(l, v, c);
+    b.addEventListener("click", () => {
+      hiddenStatus.clear();
+      if (k.key !== "in" && !active) Object.keys(STATUS).forEach(s => { if (!k.statuses.includes(s)) hiddenStatus.add(s); });
+      if (selected && isHidden(selected)) select(null);
+      buildStatusChips(); applyState(); fit(true);
+    });
+    box.appendChild(b);
+  });
+}
+
+// ---- boot
+buildLegend();
+buildStatusChips();
+buildChips();
+drawTimeline();
+showDetail(null);
+applyState();
+fit(false);
+{ const w = document.getElementById("tl-scroll"); w.scrollLeft = w.scrollWidth; }
+let tlTimer;
+new ResizeObserver(() => { clearTimeout(tlTimer); tlTimer = setTimeout(drawTimeline, 80); }).observe(document.getElementById("tl-scroll"));
+let fitTimer;
+new ResizeObserver(() => { clearTimeout(fitTimer); fitTimer = setTimeout(() => fit(false), 80); }).observe(document.getElementById("stage"));
+</script>
