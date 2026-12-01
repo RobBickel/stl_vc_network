@@ -181,6 +181,7 @@ aside { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflo
 .t-law_firm { --c: var(--t-law_firm); } .t-bank { --c: var(--t-bank); } .t-executive { --c: var(--t-executive); }
 .node circle { fill: var(--c); }
 .t-portfolio { --c: color-mix(in srgb, var(--t-company) 70%, var(--panel)); }
+.t-founder { --c: color-mix(in srgb, var(--t-person) 55%, var(--panel)); }
 .node.st-acquired circle, .node.st-rebranded circle { fill: var(--panel); stroke: var(--c); stroke-width: 2.2; }
 .node.st-closed circle { fill: var(--edge); stroke: var(--panel); }
 .node.st-unclear circle { stroke: var(--warn); stroke-dasharray: 2.5 2; stroke-width: 1.6; }
@@ -338,7 +339,7 @@ aside { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflo
 <script src="data.js"></script>
 <script>
 const KEY = "stl-vc-network-not-a-secret";
-const { DATA, EXTRA_ORGS, EXTRA_EDGES, RESEARCH, EVENTS, PORTFOLIO, ADV, FORMD, LINKEDIN, HISTORY } = (() => {
+const { DATA, EXTRA_ORGS, EXTRA_EDGES, RESEARCH, EVENTS, PORTFOLIO, ADV, FORMD, LINKEDIN, HISTORY, FOUNDERS } = (() => {
   const raw = Uint8Array.from(atob(window.STL_ENC), c => c.charCodeAt(0));
   const k = new TextEncoder().encode(KEY);
   for (let i = 0; i < raw.length; i++) raw[i] ^= k[i % k.length];
@@ -362,7 +363,25 @@ PORTFOLIO.forEach(p => {
   });
 });
 
+// Founders: reuse a person already on the map when the name matches (middle initials ignored);
+// otherwise add a "founder" node that only appears when one of its companies is selected.
+{
+  const norm = s => s.toLowerCase().replace(/\b[a-z]\.\s*/g, "").replace(/\s+/g, " ").trim();
+  const byName = new Map();
+  DATA.nodes.forEach(n => { if (!byName.has(norm(n.label))) byName.set(norm(n.label), n); });
+  FOUNDERS.forEach(([pc, name, role, src, flag]) => {
+    if (!DATA.nodes.some(n => n.id === pc)) return;
+    let n = byName.get(norm(name));
+    if (!n) {
+      n = { id: "f_" + norm(name).replace(/[^a-z0-9]+/g, "_"), label: name, type: "founder", founder: true, src, flag };
+      DATA.nodes.push(n); byName.set(norm(name), n);
+    } else if (n.founder && flag === "" && n.flag === "verify") n.flag = "";
+    DATA.edges.push({ source: n.id, target: pc, rel: role, src, founderEdge: true });
+  });
+}
+
 const TYPES = {
+  founder: "Portfolio founder (shows when you click its company)",
   company: "Company", portfolio: "Portfolio company", fund: "Venture fund", partner: "Fund partner", person: "Founder / angel / principal",
   executive: "Executive / director", family_office: "Family office", private_credit: "Private credit",
   angel_network: "Angel network", hub: "Hub / program", event: "Event", law_firm: "Law firm", bank: "Bank"
@@ -393,19 +412,38 @@ links.forEach(l => {
   adj.get(l.source).add(l.target); adj.get(l.target).add(l.source);
 });
 nodes.forEach(n => {
-  n.deg = n.out.length + n.in.length;
-  n.leaf = (!!n.added || !!n.portfolio) && n.deg === 1;
+  // Founder-only nodes don't count toward a company's size, so the map looks the same with them hidden.
+  n.deg = n.founder ? n.out.length : [...n.out, ...n.in].filter(l => !byId.get(l.source).founder && !byId.get(l.target).founder).length;
+  n.leaf = n.founder || ((!!n.added || !!n.portfolio) && n.deg === 1);
   n.r = n.leaf ? 5 : 5 + Math.sqrt(n.deg) * 3.2;
 });
 
 const nResearched = nodes.filter(n => n.added && n.src).length;
 const nPortfolio = nodes.filter(n => n.portfolio).length;
+const nFounders = new Set(links.filter(l => l.founderEdge).map(l => l.source)).size;
 document.getElementById("sub").textContent =
-  `${nodes.length} people and organizations · ${links.length} relationships · ${nResearched} leaders and ${nPortfolio} portfolio companies added from research, Nov 2026`;
+  `${nodes.length} people and organizations · ${links.length} relationships · ${nResearched} leaders, ${nPortfolio} portfolio companies and ${nFounders} founders added from research, Nov 2026`;
 
 // ---- layout (settled before first paint)
-const sim = d3.forceSimulation(nodes)
-  .force("link", d3.forceLink(links).id(d => d.id)
+// Founder-only nodes sit in a small ring around their first company and follow it; they stay out of the force layout.
+const founderNodes = nodes.filter(n => n.founder);
+const simNodes = nodes.filter(n => !n.founder);
+const simLinks = links.filter(l => !byId.get(l.source).founder);
+{
+  const ring = new Map();
+  founderNodes.forEach(f => {
+    const anchor = byId.get(f.out[0].target);
+    const list = ring.get(anchor) || []; list.push(f); ring.set(anchor, list);
+    f.anchor = anchor;
+  });
+  ring.forEach((list, anchor) => list.forEach((f, i) => {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / list.length, rad = anchor.r + 30 + (list.length > 4 ? 8 : 0);
+    f.ox = Math.cos(a) * rad; f.oy = Math.sin(a) * rad;
+  }));
+}
+function placeFounders() { founderNodes.forEach(f => { f.x = f.anchor.x + f.ox; f.y = f.anchor.y + f.oy; }); }
+const sim = d3.forceSimulation(simNodes)
+  .force("link", d3.forceLink(simLinks).id(d => d.id)
     .distance(l => (l.source.leaf || l.target.leaf ? 14 : 34) + l.source.r + l.target.r)
     .strength(l => (l.source.leaf || l.target.leaf ? 0.9 : 0.55)))
   .force("charge", d3.forceManyBody().strength(d => (d.leaf ? -90 : -330)))
@@ -414,6 +452,9 @@ const sim = d3.forceSimulation(nodes)
   .force("y", d3.forceY(0).strength(0.075))
   .stop();
 for (let i = 0; i < 600; i++) sim.tick();
+placeFounders();
+// Founder links never went through forceLink, so resolve their ids to node objects here.
+links.forEach(l => { if (typeof l.source === "string") l.source = byId.get(l.source); if (typeof l.target === "string") l.target = byId.get(l.target); });
 
 // ---- render
 const svg = d3.select("#graph");
@@ -434,6 +475,7 @@ nodeSel.append("circle").attr("r", d => d.r);
 nodeSel.append("text").attr("class", "label").attr("x", d => d.r + 4).attr("dy", "0.35em").text(d => d.label);
 
 function render() {
+  placeFounders();
   linkSel.each(function (l) {
     const dx = l.target.x - l.source.x, dy = l.target.y - l.source.y;
     const dist = Math.hypot(dx, dy) || 1, ux = dx / dist, uy = dy / dist;
@@ -476,7 +518,10 @@ const hiddenTypes = new Set();
 let selected = null, hovered = null, query = "", hideResearch = false, selectedEvent = null;
 
 const hiddenStatus = new Set();
-function isHidden(d) { return hiddenTypes.has(d.type) || (hideResearch && d.added) || (d.portfolio && hiddenStatus.has(d.status)); }
+function founderShown(d) { return !!selected && (selected === d || adj.get(d.id).has(selected.id)); }
+function isHidden(d) { return hiddenTypes.has(d.type) || (d.founder && !founderShown(d)) || (hideResearch && d.added) || (d.portfolio && hiddenStatus.has(d.status)); }
+// Founders are searchable even while hidden; selecting one reveals it.
+function isFindable(d) { return !isHidden(d) || (d.founder && !hiddenTypes.has("founder")); }
 function isMatch(d) { return query && d.label.toLowerCase().includes(query); }
 
 function applyState() {
@@ -780,7 +825,7 @@ const q = document.getElementById("q");
 q.addEventListener("input", () => { query = q.value.trim().toLowerCase(); applyState(); });
 q.addEventListener("keydown", e => {
   if (e.key === "Enter") {
-    const hit = nodes.find(n => isMatch(n) && !isHidden(n));
+    const hit = nodes.find(n => isMatch(n) && !isHidden(n)) || nodes.find(n => isMatch(n) && isFindable(n));
     if (hit) select(hit, true);
   }
   if (e.key === "Escape") { q.value = ""; query = ""; applyState(); }
@@ -1010,7 +1055,7 @@ function textScope(t) {
   if (!t) return null;
   const key = t + "|" + hideResearch + "|" + [...hiddenTypes, ...hiddenStatus].sort().join();
   if (textScopeCache.has(key)) return textScopeCache.get(key);
-  const vis = nodes.filter(n => !isHidden(n)), lc = n => n.label.toLowerCase();
+  const vis = nodes.filter(isFindable), lc = n => n.label.toLowerCase();
   let seeds = vis.filter(n => lc(n) === t);
   if (!seeds.length) seeds = vis.filter(n => lc(n).startsWith(t));
   if (!seeds.length) seeds = vis.filter(n => lc(n).includes(t));
