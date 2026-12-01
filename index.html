@@ -997,6 +997,42 @@ function buildHistSrc() {
   });
 }
 var histReady = false, histSig = "";
+const textScopeCache = new Map();
+// Text that names a node scopes the table to that node and everything within 2 connections.
+// Exact label matches win, then labels starting with the text, then labels containing it. No match: plain text search.
+function textScope(t) {
+  if (!t) return null;
+  const key = t + "|" + hideResearch + "|" + [...hiddenTypes, ...hiddenStatus].sort().join();
+  if (textScopeCache.has(key)) return textScopeCache.get(key);
+  const vis = nodes.filter(n => !isHidden(n)), lc = n => n.label.toLowerCase();
+  let seeds = vis.filter(n => lc(n) === t);
+  if (!seeds.length) seeds = vis.filter(n => lc(n).startsWith(t));
+  if (!seeds.length) seeds = vis.filter(n => lc(n).includes(t));
+  let res = null;
+  if (seeds.length) {
+    const ids = new Set(seeds.map(n => n.id));
+    let frontier = [...ids];
+    for (let hop = 0; hop < 2; hop++) {
+      const next = [];
+      frontier.forEach(id => adj.get(id).forEach(nb => { if (!ids.has(nb) && !isHidden(byId.get(nb))) { ids.add(nb); next.push(nb); } }));
+      frontier = next;
+    }
+    res = { seeds, ids };
+  }
+  textScopeCache.set(key, res);
+  return res;
+}
+function textOk(r, t) {
+  if (!t) return true;
+  const sc = textScope(t);
+  return sc ? r.nodes.some(id => sc.ids.has(id)) : r.hay.includes(t);
+}
+function scopeLabel(t, where) {
+  const sc = textScope(t);
+  if (!sc) return `${where} “${t}”`;
+  const names = sc.seeds.slice(0, 3).map(n => n.label).join(", ") + (sc.seeds.length > 3 ? ` and ${sc.seeds.length - 3} more` : "");
+  return `${where} “${t}” matched ${names}, so showing events within 2 connections (${sc.ids.size} nodes)`;
+}
 function mapScope() {
   // Rows the map's own controls allow: selection, header search, entity types, researched toggle, portfolio status.
   const scope = selected ? new Set([selected.id, ...[...adj.get(selected.id)].filter(id => byId.get(id)?.status && !selected.status)]) : null;
@@ -1005,7 +1041,7 @@ function mapScope() {
     const ns = r.nodes.map(id => byId.get(id)).filter(Boolean);
     if (ns.length ? !ns.some(n => !isHidden(n)) : hiddenTypes.has("fund")) return false;
     if (statusOn && !ns.some(n => n.status && !hiddenStatus.has(n.status) && !isHidden(n))) return false;
-    if (query && !(r.hay.includes(query) || ns.some(isMatch))) return false;
+    if (query && !textOk(r, query)) return false;
     if (scope && !r.nodes.some(id => scope.has(id))) return false;
     return true;
   };
@@ -1013,7 +1049,8 @@ function mapScope() {
 function histContext() {
   const parts = [];
   if (selected) parts.push(selected.status || ![...adj.get(selected.id)].some(id => byId.get(id)?.status) ? `events involving ${selected.label}` : `events for ${selected.label} and its portfolio companies`);
-  if (query) parts.push(`map search “${query}”`);
+  if (query) parts.push(scopeLabel(query, "map search"));
+  if (histQuery) parts.push(scopeLabel(histQuery, "table filter"));
   if (hiddenStatus.size) parts.push(`portfolio status: ${Object.keys(STATUS).filter(k => !hiddenStatus.has(k)).map(k => STATUS[k].toLowerCase()).join(", ") || "none"}`);
   if (hiddenTypes.size) parts.push(`${hiddenTypes.size} entity type${hiddenTypes.size > 1 ? "s" : ""} hidden`);
   if (hideResearch) parts.push("researched leaders hidden");
@@ -1040,7 +1077,7 @@ function renderHist(force) {
   histContext();
   const body = document.getElementById("hist-body");
   const inMap = mapScope();
-  const rows = histRows.filter(r => !hiddenCats.has(r.cat) && !hiddenSrc.has(r.via) && (!histQuery || r.hay.includes(histQuery)) && inMap(r));
+  const rows = histRows.filter(r => !hiddenCats.has(r.cat) && !hiddenSrc.has(r.via) && textOk(r, histQuery) && inMap(r));
   const { key, dir } = histSort;
   rows.sort((a, b) => key === "amount" ? ((a.amount ?? -1) - (b.amount ?? -1)) * dir || (b.t - a.t) : (a.t - b.t) * dir);
   document.getElementById("hist-count").textContent = `${rows.length} of ${histRows.length} events`;
