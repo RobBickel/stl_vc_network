@@ -998,7 +998,13 @@ function buildHistSrc() {
 }
 var histReady = false, histSig = "";
 const textScopeCache = new Map();
-// Text that names a node scopes the table to that node and everything within 2 connections.
+// A node's history scope: the node itself, plus its portfolio companies when it isn't a company.
+function nodeScopeIds(n, into = new Set()) {
+  into.add(n.id);
+  if (!n.status) adj.get(n.id).forEach(id => { const m = byId.get(id); if (m?.status && !isHidden(m)) into.add(id); });
+  return into;
+}
+// Text that names a node scopes the table the same way clicking that node does.
 // Exact label matches win, then labels starting with the text, then labels containing it. No match: plain text search.
 function textScope(t) {
   if (!t) return null;
@@ -1010,13 +1016,8 @@ function textScope(t) {
   if (!seeds.length) seeds = vis.filter(n => lc(n).includes(t));
   let res = null;
   if (seeds.length) {
-    const ids = new Set(seeds.map(n => n.id));
-    let frontier = [...ids];
-    for (let hop = 0; hop < 2; hop++) {
-      const next = [];
-      frontier.forEach(id => adj.get(id).forEach(nb => { if (!ids.has(nb) && !isHidden(byId.get(nb))) { ids.add(nb); next.push(nb); } }));
-      frontier = next;
-    }
+    const ids = new Set();
+    seeds.forEach(n => nodeScopeIds(n, ids));
     res = { seeds, ids };
   }
   textScopeCache.set(key, res);
@@ -1031,11 +1032,12 @@ function scopeLabel(t, where) {
   const sc = textScope(t);
   if (!sc) return `${where} “${t}”`;
   const names = sc.seeds.slice(0, 3).map(n => n.label).join(", ") + (sc.seeds.length > 3 ? ` and ${sc.seeds.length - 3} more` : "");
-  return `${where} “${t}” matched ${names}, so showing events within 2 connections (${sc.ids.size} nodes)`;
+  const pf = sc.ids.size - sc.seeds.length;
+  return `${where} “${t}” matched ${names}` + (pf > 0 ? `, so showing its events and its ${pf} portfolio companies'` : ", so showing its events");
 }
 function mapScope() {
   // Rows the map's own controls allow: selection, header search, entity types, researched toggle, portfolio status.
-  const scope = selected ? new Set([selected.id, ...[...adj.get(selected.id)].filter(id => byId.get(id)?.status && !selected.status)]) : null;
+  const scope = selected ? nodeScopeIds(selected) : null;
   const statusOn = hiddenStatus.size > 0;
   return r => {
     const ns = r.nodes.map(id => byId.get(id)).filter(Boolean);
