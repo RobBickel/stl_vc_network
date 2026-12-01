@@ -246,6 +246,10 @@ aside { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflo
 .hist a { color: var(--accent); white-space: nowrap; font-size: 12px; }
 .hist .ev-open { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
 .hist .ev-open:hover .ttl { text-decoration: underline; }
+.hist-ctx { margin: 0; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; background: var(--accent-soft); border-radius: 8px; padding: 7px 10px; }
+.hist-ctx[hidden] { display: none; }
+.hist-ctx button { font: 12px var(--font-body); color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.hist tr.sel td { background: var(--accent-soft); box-shadow: inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent); }
 .hist-empty { padding: 18px 8px; color: var(--muted); }
 .tl-jump { font: 12px var(--font-body); color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; margin-left: auto; }
 @media (max-width: 760px) {
@@ -315,6 +319,7 @@ aside { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflo
     <div class="chips" id="hist-src"></div>
     <input type="search" id="hist-q" placeholder="Filter events, funds, companies…" aria-label="Filter the event history">
   </div>
+  <p class="hist-ctx" id="hist-ctx" hidden></p>
   <p class="hist-note">Every fund raise and company round in SEC Form D filings (Sept 2009 to March 2026), deals from the news, and the timeline's events. The timeline's category chips filter this table too. Form D amounts are what the issuer reported as sold at that filing. Company rounds name the company, not which fund invested, because Form D doesn't say.</p>
   <div class="hist-wrap"><table>
     <thead><tr>
@@ -502,6 +507,7 @@ function applyState() {
   linkLabel.classed("show", l => !!focus && touches(l) && !linkHidden(l));
   if (inSet) { linkSel.filter(touches).raise(); }
   updateTimeline();
+  if (histReady) renderHist();
 }
 
 function swatch(type) {
@@ -990,9 +996,51 @@ function buildHistSrc() {
     box.appendChild(b);
   });
 }
-function renderHist() {
+var histReady = false, histSig = "";
+function mapScope() {
+  // Rows the map's own controls allow: selection, header search, entity types, researched toggle, portfolio status.
+  const scope = selected ? new Set([selected.id, ...[...adj.get(selected.id)].filter(id => byId.get(id)?.status && !selected.status)]) : null;
+  const statusOn = hiddenStatus.size > 0;
+  return r => {
+    const ns = r.nodes.map(id => byId.get(id)).filter(Boolean);
+    if (ns.length ? !ns.some(n => !isHidden(n)) : hiddenTypes.has("fund")) return false;
+    if (statusOn && !ns.some(n => n.status && !hiddenStatus.has(n.status) && !isHidden(n))) return false;
+    if (query && !(r.hay.includes(query) || ns.some(isMatch))) return false;
+    if (scope && !r.nodes.some(id => scope.has(id))) return false;
+    return true;
+  };
+}
+function histContext() {
+  const parts = [];
+  if (selected) parts.push(selected.status || ![...adj.get(selected.id)].some(id => byId.get(id)?.status) ? `events involving ${selected.label}` : `events for ${selected.label} and its portfolio companies`);
+  if (query) parts.push(`map search “${query}”`);
+  if (hiddenStatus.size) parts.push(`portfolio status: ${Object.keys(STATUS).filter(k => !hiddenStatus.has(k)).map(k => STATUS[k].toLowerCase()).join(", ") || "none"}`);
+  if (hiddenTypes.size) parts.push(`${hiddenTypes.size} entity type${hiddenTypes.size > 1 ? "s" : ""} hidden`);
+  if (hideResearch) parts.push("researched leaders hidden");
+  const el = document.getElementById("hist-ctx");
+  el.replaceChildren();
+  el.hidden = !parts.length;
+  if (!parts.length) return;
+  el.append(`Filtered by the map: ${parts.join(" · ")}.`);
+  const b = document.createElement("button"); b.type = "button"; b.textContent = "Show all events";
+  b.addEventListener("click", () => {
+    q.value = ""; query = ""; hiddenStatus.clear(); hiddenTypes.clear(); hiddenCats.clear(); hiddenSrc.clear();
+    histQuery = ""; document.getElementById("hist-q").value = "";
+    if (hideResearch) setResearch(false);
+    buildLegend(); buildStatusChips(); buildChips(); drawTimeline(); buildHistSrc();
+    select(null); renderHist(true);
+  });
+  el.appendChild(b);
+}
+function renderHist(force) {
+  const sig = [selected?.id, selectedEvent?.title, query, histQuery, histSort.key, histSort.dir, hideResearch,
+    [...hiddenCats].sort(), [...hiddenSrc].sort(), [...hiddenStatus].sort(), [...hiddenTypes].sort()].join("|");
+  if (!force && sig === histSig) return;
+  histSig = sig;
+  histContext();
   const body = document.getElementById("hist-body");
-  const rows = histRows.filter(r => !hiddenCats.has(r.cat) && !hiddenSrc.has(r.via) && (!histQuery || r.hay.includes(histQuery)));
+  const inMap = mapScope();
+  const rows = histRows.filter(r => !hiddenCats.has(r.cat) && !hiddenSrc.has(r.via) && (!histQuery || r.hay.includes(histQuery)) && inMap(r));
   const { key, dir } = histSort;
   rows.sort((a, b) => key === "amount" ? ((a.amount ?? -1) - (b.amount ?? -1)) * dir || (b.t - a.t) : (a.t - b.t) * dir);
   document.getElementById("hist-count").textContent = `${rows.length} of ${histRows.length} events`;
@@ -1009,6 +1057,7 @@ function renderHist() {
   const frag = document.createDocumentFragment();
   rows.forEach(r => {
     const tr = document.createElement("tr");
+    if (r.ev && r.ev === selectedEvent) tr.className = "sel";
     const tdD = tr.insertCell(); tdD.className = "d"; tdD.textContent = fmtDate(r);
     const tdE = tr.insertCell();
     const holder = r.ev ? document.createElement("button") : document.createElement("div");
@@ -1044,7 +1093,8 @@ document.querySelectorAll(".hist th button").forEach(b => b.addEventListener("cl
 document.getElementById("hist-q").addEventListener("input", e => { histQuery = e.target.value.trim().toLowerCase(); renderHist(); });
 document.getElementById("tl-jump").addEventListener("click", () => document.getElementById("hist").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" }));
 buildHistSrc();
-renderHist();
+renderHist(true);
+histReady = true;
 applyState();
 fit(false);
 { const w = document.getElementById("tl-scroll"); w.scrollLeft = w.scrollWidth; }
