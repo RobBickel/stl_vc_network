@@ -217,6 +217,37 @@ aside { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflo
 .legend-note .ring { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.6px dashed var(--warn); vertical-align: -1px; margin-right: 4px; }
 .sw { background: var(--c); }
 
+
+/* event history table (below the one-screen app; the page scrolls to it) */
+.hist { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 0 0 24px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.hist-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.hist-head h2 { font-family: var(--font-display); font-weight: 600; font-size: 17px; margin: 0; }
+.hist-head input { font: 13px var(--font-body); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-width: 220px; flex: 0 1 280px; }
+.hist-head input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hist-note { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; max-width: 90ch; }
+.hist-wrap { overflow-x: auto; border-top: 1px solid var(--line); }
+.hist table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 760px; }
+.hist th { position: sticky; top: 0; background: var(--panel); text-align: left; font: 600 11px var(--font-body); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.hist th button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-transform: inherit; letter-spacing: inherit; }
+.hist th button:hover, .hist th button[aria-sort] { color: var(--fg); }
+.hist td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.hist tr:hover td { background: var(--accent-soft); }
+.hist td.d { font: 12px var(--font-mono); color: var(--muted); white-space: nowrap; }
+.hist td.a { font: 12.5px var(--font-mono); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hist th.a { text-align: right; }
+.hist .ttl { font-weight: 500; }
+.hist .sub2 { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; line-height: 1.4; }
+.hist .cat { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; }
+.hist .cat .sw { width: 9px; height: 9px; }
+.hist .who { display: flex; flex-wrap: wrap; gap: 4px; }
+.hist .who button { font: 12px var(--font-body); color: var(--fg); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; cursor: pointer; }
+.hist .who button:hover { border-color: var(--accent); }
+.hist .who span { font-size: 12px; color: var(--muted); }
+.hist a { color: var(--accent); white-space: nowrap; font-size: 12px; }
+.hist .ev-open { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+.hist .ev-open:hover .ttl { text-decoration: underline; }
+.hist-empty { padding: 18px 8px; color: var(--muted); }
+.tl-jump { font: 12px var(--font-body); color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; margin-left: auto; }
 @media (max-width: 760px) {
   html, body { height: auto; }
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; height: auto; }
@@ -270,17 +301,39 @@ aside { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflo
       <h2>Timeline</h2>
       <span class="tl-count" id="tl-count"></span>
       <div class="chips" id="tl-chips"></div>
+      <button type="button" class="tl-jump" id="tl-jump">Full history table ↓</button>
     </div>
     <p id="tl-readout"></p>
     <div class="tl-scroll" id="tl-scroll"><svg id="tl-svg" role="img" aria-label="Events plotted by date"></svg></div>
   </section>
 </div>
 
+<section class="hist" id="hist" aria-labelledby="hist-h">
+  <div class="hist-head">
+    <h2 id="hist-h">Fund and company history</h2>
+    <span class="tl-count" id="hist-count"></span>
+    <div class="chips" id="hist-src"></div>
+    <input type="search" id="hist-q" placeholder="Filter events, funds, companies…" aria-label="Filter the event history">
+  </div>
+  <p class="hist-note">Every fund raise and company round in SEC Form D filings (2012 Q1 and 2014–2026 Q1), deals from the news, and the timeline's events. The timeline's category chips filter this table too. Form D amounts are what the issuer reported as sold at that filing. Company rounds name the company, not which fund invested, because Form D doesn't say.</p>
+  <div class="hist-wrap"><table>
+    <thead><tr>
+      <th scope="col"><button type="button" data-sort="date">Date</button></th>
+      <th scope="col">Event</th>
+      <th scope="col">Type</th>
+      <th scope="col">Involved</th>
+      <th scope="col" class="a"><button type="button" data-sort="amount">Amount</button></th>
+      <th scope="col">Source</th>
+    </tr></thead>
+    <tbody id="hist-body"></tbody>
+  </table></div>
+</section>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
 <script src="data.js"></script>
 <script>
 const KEY = "stl-vc-network-not-a-secret";
-const { DATA, EXTRA_ORGS, EXTRA_EDGES, RESEARCH, EVENTS, PORTFOLIO, ADV, FORMD, LINKEDIN } = (() => {
+const { DATA, EXTRA_ORGS, EXTRA_EDGES, RESEARCH, EVENTS, PORTFOLIO, ADV, FORMD, LINKEDIN, HISTORY } = (() => {
   const raw = Uint8Array.from(atob(window.STL_ENC), c => c.charCodeAt(0));
   const k = new TextEncoder().encode(KEY);
   for (let i = 0; i < raw.length; i++) raw[i] ^= k[i % k.length];
@@ -796,7 +849,7 @@ function buildChips() {
     b.addEventListener("click", () => {
       hiddenCats.has(c) ? hiddenCats.delete(c) : hiddenCats.add(c);
       if (selectedEvent && hiddenCats.has(selectedEvent.cat)) select(null);
-      buildChips(); drawTimeline();
+      buildChips(); drawTimeline(); renderHist();
     });
     box.appendChild(b);
   });
@@ -906,6 +959,92 @@ buildStatusChips();
 buildChips();
 drawTimeline();
 showDetail(null);
+
+// ---- event history table
+const HIST_SRC = { Timeline: "Timeline", "Form D": "SEC Form D", News: "News" };
+const hiddenSrc = new Set();
+let histSort = { key: "date", dir: -1 }, histQuery = "";
+const histRows = EVENTS.map(e => ({ ...e, via: "Timeline", ev: e }))
+  .concat(HISTORY.map(h => { const [y, m, d] = h.date.split("-").map(Number); return { ...h, y, m, d, t: y + ((m || 7) - 1) / 12 + ((d || 15) - 1) / 365 }; }));
+histRows.forEach(r => {
+  r.hay = [r.title, r.note || r.summary || "", r.org || "", ...r.nodes.map(id => byId.get(id)?.label || "")].join(" ").toLowerCase();
+});
+function fmtMoney(v) {
+  if (v == null) return "";
+  if (v >= 1e9) return `$${(v / 1e9).toFixed(1).replace(/\.0$/, "")}B`;
+  if (v >= 1e6) return `$${(v / 1e6).toFixed(1).replace(/\.0$/, "")}M`;
+  if (v >= 1e3) return `$${Math.round(v / 1e3)}K`;
+  return `$${v}`;
+}
+function goToMap() { document.querySelector(".app").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" }); }
+function buildHistSrc() {
+  const box = document.getElementById("hist-src");
+  box.replaceChildren();
+  Object.keys(HIST_SRC).forEach(k => {
+    const n = histRows.filter(r => r.via === k).length;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip-btn";
+    b.setAttribute("aria-pressed", String(!hiddenSrc.has(k)));
+    b.textContent = `${HIST_SRC[k]} ${n}`;
+    b.addEventListener("click", () => { hiddenSrc.has(k) ? hiddenSrc.delete(k) : hiddenSrc.add(k); buildHistSrc(); renderHist(); });
+    box.appendChild(b);
+  });
+}
+function renderHist() {
+  const body = document.getElementById("hist-body");
+  const rows = histRows.filter(r => !hiddenCats.has(r.cat) && !hiddenSrc.has(r.via) && (!histQuery || r.hay.includes(histQuery)));
+  const { key, dir } = histSort;
+  rows.sort((a, b) => key === "amount" ? ((a.amount ?? -1) - (b.amount ?? -1)) * dir || (b.t - a.t) : (a.t - b.t) * dir);
+  document.getElementById("hist-count").textContent = `${rows.length} of ${histRows.length} events`;
+  document.querySelectorAll(".hist th button").forEach(b => {
+    if (b.dataset.sort === key) b.setAttribute("aria-sort", dir < 0 ? "descending" : "ascending"); else b.removeAttribute("aria-sort");
+    b.textContent = b.dataset.sort === "date" ? "Date" : "Amount";
+    if (b.dataset.sort === key) b.textContent += dir < 0 ? " ↓" : " ↑";
+  });
+  body.replaceChildren();
+  if (!rows.length) {
+    const tr = body.insertRow(); const td = tr.insertCell(); td.colSpan = 6; td.className = "hist-empty"; td.textContent = "No events match these filters.";
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  rows.forEach(r => {
+    const tr = document.createElement("tr");
+    const tdD = tr.insertCell(); tdD.className = "d"; tdD.textContent = fmtDate(r);
+    const tdE = tr.insertCell();
+    const holder = r.ev ? document.createElement("button") : document.createElement("div");
+    if (r.ev) { holder.type = "button"; holder.className = "ev-open"; holder.title = "Show on the map and timeline"; holder.addEventListener("click", () => { selectEvent(r.ev, true); goToMap(); }); }
+    const tt = document.createElement("span"); tt.className = "ttl"; tt.textContent = r.title; holder.appendChild(tt);
+    const note = r.note || r.summary;
+    if (note) { const sn = document.createElement("span"); sn.className = "sub2"; sn.textContent = note; holder.appendChild(sn); }
+    tdE.appendChild(holder);
+    const tdC = tr.insertCell();
+    const c = document.createElement("span"); c.className = "cat";
+    const sw = document.createElement("span"); sw.className = `sw c-${r.cat}`; c.append(sw, CATS[r.cat] || r.cat); tdC.appendChild(c);
+    const tdW = tr.insertCell(); const who = document.createElement("div"); who.className = "who";
+    r.nodes.forEach(id => {
+      const n = byId.get(id); if (!n) return;
+      const b = document.createElement("button"); b.type = "button"; b.textContent = n.label;
+      b.addEventListener("click", () => { select(n, true); goToMap(); });
+      who.appendChild(b);
+    });
+    if (r.org) { const sp = document.createElement("span"); sp.textContent = r.org.replace(/,? (L\.?P\.?|LLC|L\.L\.C\.)$/i, ""); who.appendChild(sp); }
+    tdW.appendChild(who);
+    const tdA = tr.insertCell(); tdA.className = "a"; tdA.textContent = fmtMoney(r.amount);
+    const tdS = tr.insertCell();
+    if (r.src) { const a = document.createElement("a"); a.href = r.src; a.target = "_blank"; a.rel = "noopener"; a.textContent = (r.via === "Timeline" ? "Source" : r.via) + " ↗"; tdS.appendChild(a); }
+    frag.appendChild(tr);
+  });
+  body.appendChild(frag);
+}
+document.querySelectorAll(".hist th button").forEach(b => b.addEventListener("click", () => {
+  const k = b.dataset.sort;
+  histSort = histSort.key === k ? { key: k, dir: -histSort.dir } : { key: k, dir: -1 };
+  renderHist();
+}));
+document.getElementById("hist-q").addEventListener("input", e => { histQuery = e.target.value.trim().toLowerCase(); renderHist(); });
+document.getElementById("tl-jump").addEventListener("click", () => document.getElementById("hist").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" }));
+buildHistSrc();
+renderHist();
 applyState();
 fit(false);
 { const w = document.getElementById("tl-scroll"); w.scrollLeft = w.scrollWidth; }
